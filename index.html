@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#13151a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Pixel Calm — Tap to Color</title>
+  <style>
+    :root {
+      --bg: #13151a;
+      --surface: #1c2029;
+      --surface-2: #262b38;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #6ee7b7;
+      --accent-2: #818cf8;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 720px;
+      margin: 0 auto;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      background: var(--surface-2);
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    button.active {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    /* Gallery View */
+    #gallery-view {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      padding: 10px 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      white-space: nowrap;
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .chip.selected {
+      background: var(--accent);
+      color: #111827;
+      font-weight: 700;
+    }
+
+    .grid-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 28px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 12px;
+      align-content: start;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s ease;
+    }
+
+    .card:active { transform: scale(0.97); }
+
+    .card canvas {
+      width: 84px;
+      height: 84px;
+      image-rendering: pixelated;
+      background: #181b22;
+      border-radius: 8px;
+    }
+
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-align: center;
+      line-height: 1.2;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-sub {
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .done-pill {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: var(--accent);
+      color: #111827;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+
+    /* Play View */
+    #play-view {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .play-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg);
+      font-size: 0.82rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .canvas-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      position: relative;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      touch-action: none;
+    }
+
+    .palette-wrap {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 12px 12px 16px;
+      flex-shrink: 0;
+    }
+
+    .palette-scroll {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .palette-scroll::-webkit-scrollbar { display: none; }
+
+    .swatch {
+      min-width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      border: 3px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2);
+      transition: transform 0.1s ease;
+    }
+
+    .swatch.selected {
+      transform: translateY(-4px) scale(1.06);
+      border-color: #ffffff;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+    }
+
+    .swatch.completed {
+      opacity: 0.35;
+    }
+
+    .swatch small {
+      font-size: 0.62rem;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    /* Toast / Banner */
+    #toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: var(--accent);
+      color: #111827;
+      font-weight: 800;
+      padding: 10px 20px;
+      border-radius: 999px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 50;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title-group">
+      <button id="back-btn" style="display:none;" aria-label="Back to Gallery">← Back</button>
+      <h1 id="header-title">Pixel Calm</h1>
+      <span class="badge" id="progress-badge">0 / 408</span>
+    </div>
+    <div class="controls">
+      <button id="music-btn" title="Toggle Lo-Fi Music">🎵 Lo-Fi: Off</button>
+    </div>
+  </header>
+
+  <!-- GALLERY -->
+  <section id="gallery-view">
+    <div class="filter-bar" id="category-bar"></div>
+    <div class="grid-scroll" id="puzzle-grid"></div>
+  </section>
+
+  <!-- GAMEPLAY -->
+  <section id="play-view">
+    <div class="play-toolbar">
+      <span id="puzzle-meta">Category</span>
+      <div style="display:flex; gap:8px;">
+        <button id="hint-btn">✨ Hint</button>
+        <button id="reset-btn">↺ Reset</button>
+      </div>
+    </div>
+    <div class="canvas-stage" id="canvas-stage">
+      <canvas id="game-canvas"></canvas>
+    </div>
+    <div class="palette-wrap">
+      <div class="palette-scroll" id="palette-bar"></div>
+    </div>
+  </section>
+</div>
+
+<div id="toast">Puzzle Complete! ✨</div>
+
+<script>
+/* =========================================================
+   1. PROCEDURAL LO-FI WEB AUDIO ENGINE (SEAMLESS LOOP)
+   ========================================================= */
+class LofiEngine {
+  constructor() {
+    this.ctx = null;
+    this.isPlaying = false;
+    this.master = null;
+    this.timer = null;
+    this.step = 0;
+    this.bpm = 72;
+    this.stepTime = 60 / this.bpm / 2; // 8th notes
+    this.nextNoteTime = 0;
+    this.noiseNode = null;
+
+    // Warm jazz-lofi 4-bar chord progression (Fmaj7 -> Em7 -> Dm7 -> Cmaj9)
+    this.chords = [
+      [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj9
+      [164.81, 196.00, 246.94, 293.66, 392.00], // Em7
+      [146.83, 174.61, 220.00, 261.63, 329.63], // Dm9
+      [130.81, 196.00, 246.94, 293.66, 329.63]  // Cmaj9
+    ];
+    this.melodyNotes = [
+      523.25, 0, 493.88, 440.00, 392.00, 0, 329.63, 0,
+      392.00, 0, 440.00, 0, 349.23, 329.63, 293.66, 0,
+      329.63, 0, 392.00, 440.00, 523.25, 0, 587.33, 0,
+      493.88, 0, 392.00, 0, 329.63, 0, 0, 0
+    ];
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioCtx();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.28;
+
+    // Warm low-pass filter on master bus for dusty tape feel
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 2400;
+
+    this.master.connect(lpf);
+    lpf.connect(this.ctx.destination);
+    this.startVinylCrackle();
+  }
+
+  startVinylCrackle() {
+    const bufferSize = this.ctx.sampleRate * 3;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const r = Math.random();
+      data[i] = r > 0.9985 ? (Math.random() * 2 - 1) * 0.25 : (Math.random() * 2 - 1) * 0.006;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.22;
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    noise.start();
+    this.noiseNode = noise;
+  }
+
+  playRhodesChord(freqs, time, duration) {
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const sub = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      sub.type = 'sine';
+      // Subtle detune for analog tape warmth
+      const detune = (idx % 2 === 0 ? 1 : -1) * 3.5;
+      osc.frequency.setValueAtTime(f, time);
+      osc.detune.setValueAtTime(detune, time);
+      sub.frequency.setValueAtTime(f * 2, time);
+
+      const subGain = this.ctx.createGain();
+      subGain.gain.value = 0.08;
+
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(0.065, time + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0008, time + duration);
+
+      osc.connect(gain);
+      sub.connect(subGain);
+      subGain.connect(gain);
+      gain.connect(this.master);
+
+      osc.start(time);
+      sub.start(time);
+      osc.stop(time + duration + 0.05);
+      sub.stop(time + duration + 0.05);
+    });
+  }
+
+  playMelodyNote(freq, time, duration) {
+    if (!freq) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(0.05, time + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
+
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(time);
+    osc.stop(time + duration + 0.05);
+  }
+
+  playKick(time) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, time);
+    osc.frequency.exponentialRampToValueAtTime(42, time + 0.14);
+
+    gain.gain.setValueAtTime(0.24, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(time);
+    osc.stop(time + 0.25);
+  }
+
+  playRimshot(time) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(340, time);
+    osc.frequency.exponentialRampToValueAtTime(140, time + 0.05);
+
+    gain.gain.setValueAtTime(0.07, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
+
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(time);
+    osc.stop(time + 0.08);
+  }
+
+  playHat(time, accent = false) {
+    const len = Math.floor(this.ctx.sampleRate * 0.04);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 6500;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(accent ? 0.032 : 0.016, time);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.035);
+
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.master);
+    src.start(time);
+  }
+
+  scheduler() {
+    while (this.nextNoteTime < this.ctx.currentTime + 0.25) {
+      const barStep = this.step % 32; // 4 bars of 8 eighth-notes
+      const chordIdx = Math.floor(barStep / 8);
+      const stepInBar = barStep % 8;
+
+      // Slight human swing on off-beat 8th notes
+      const swing = (stepInBar % 2 === 1) ? 0.024 : 0;
+      const t = this.nextNoteTime + swing;
+
+      if (stepInBar === 0) {
+        this.playRhodesChord(this.chords[chordIdx], t, this.stepTime * 7.8);
+      }
+      if (stepInBar === 0 || stepInBar === 5) {
+        this.playKick(t);
+      }
+      if (stepInBar === 2 || stepInBar === 6) {
+        this.playRimshot(t);
+      }
+      this.playHat(t, stepInBar % 2 === 0);
+
+      if (this.melodyNotes[barStep]) {
+        this.playMelodyNote(this.melodyNotes[barStep], t, this.stepTime * 2.2);
+      }
+
+      this.nextNoteTime += this.stepTime;
+      this.step++;
+    }
+  }
+
+  toggle() {
+    this.init();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+    if (this.isPlaying) {
+      clearInterval(this.timer);
+      this.master.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+      this.isPlaying = false;
+    } else {
+      this.master.gain.setTargetAtTime(0.28, this.ctx.currentTime, 0.12);
+      this.nextNoteTime = this.ctx.currentTime + 0.05;
+      this.scheduler();
+      this.timer = setInterval(() => this.scheduler(), 80);
+      this.isPlaying = true;
+    }
+    return this.isPlaying;
+  }
+
+  sfxPop(pitch = 520) {
+    if (!this.ctx || !this.isPlaying) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 1.35, t + 0.06);
+    gain.gain.setValueAtTime(0.07, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+}
+
+const audio = new LofiEngine();
+
+/* =========================================================
+   2. APP STATE & PERSISTENCE
+   ========================================================= */
+const STORAGE_KEY = 'pixel_calm_save_v1';
+let puzzleData = null;
+let saveState = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"progress":{},"completed":{}}');
+let selectedCategory = 'All';
+let activePuzzleIdx = null;
+let selectedColorIdx = 1;
+let isPainting = false;
+
+function persist() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saveState));
+  updateGlobalProgress();
+}
+
+function updateGlobalProgress() {
+  if (!puzzleData) return;
+  const doneCount = Object.keys(saveState.completed).length;
+  document.getElementById('progress-badge').textContent = `${doneCount} / ${puzzleData.puzzles.length}`;
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* =========================================================
+   3. GALLERY & THUMBNAIL RENDERER
+   ========================================================= */
+function drawThumbnail(canvas, puzzle, idx) {
+  const size = puzzleData.size;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const filled = saveState.progress[idx] || [];
+  const isDone = !!saveState.completed[idx];
+
+  ctx.clearRect(0, 0, size, size);
+  for (let i = 0; i < puzzle.g.length; i++) {
+    const val = puzzle.g[i];
+    if (val === 0) continue;
+    const x = i % size;
+    const y = Math.floor(i / size);
+    if (isDone || filled[i]) {
+      ctx.fillStyle = puzzle.p[val - 1];
+    } else {
+      ctx.fillStyle = '#323846';
+    }
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+
+function renderCategories() {
+  const bar = document.getElementById('category-bar');
+  const cats = ['All', ...new Set(puzzleData.puzzles.map(p => p.c))];
+  bar.innerHTML = '';
+  cats.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = `chip ${selectedCategory === cat ? 'selected' : ''}`;
+    btn.textContent = cat;
+    btn.onclick = () => {
+      selectedCategory = cat;
+      renderCategories();
+      renderGallery();
+    };
+    bar.appendChild(btn);
+  });
+}
+
+function renderGallery() {
+  const grid = document.getElementById('puzzle-grid');
+  grid.innerHTML = '';
+  puzzleData.puzzles.forEach((p, idx) => {
+    if (selectedCategory !== 'All' && p.c !== selectedCategory) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const cvs = document.createElement('canvas');
+    drawThumbnail(cvs, p, idx);
+    card.appendChild(cvs);
+
+    if (saveState.completed[idx]) {
+      const pill = document.createElement('span');
+      pill.className = 'done-pill';
+      pill.textContent = '✓';
+      card.appendChild(pill);
+    }
+
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = p.t;
+    card.appendChild(title);
+
+    const sub = document.createElement('div');
+    sub.className = 'card-sub';
+    sub.textContent = p.s;
+    card.appendChild(sub);
+
+    card.onclick = () => openPuzzle(idx);
+    grid.appendChild(card);
+  });
+}
+
+/* =========================================================
+   4. GAMEPLAY CANVAS & INTERACTION
+   ========================================================= */
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+let cellPx = 16;
+
+function contrastText(hex) {
+  const c = hex.replace('#', '');
+  const r = parseInt(c.substr(0, 2), 16);
+  const g = parseInt(c.substr(2, 2), 16);
+  const b = parseInt(c.substr(4, 2), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 145 ? '#111827' : '#ffffff';
+}
+
+function openPuzzle(idx) {
+  activePuzzleIdx = idx;
+  const p = puzzleData.puzzles[idx];
+  if (!saveState.progress[idx]) {
+    saveState.progress[idx] = new Array(p.g.length).fill(0);
+  }
+
+  document.getElementById('gallery-view').style.display = 'none';
+  document.getElementById('play-view').style.display = 'flex';
+  document.getElementById('back-btn').style.display = 'inline-flex';
+  document.getElementById('header-title').textContent = p.t;
+  document.getElementById('puzzle-meta').textContent = `${p.c} • ${p.s}`;
+
+  // Pick first incomplete color
+  selectedColorIdx = 1;
+  for (let c = 1; c <= p.p.length; c++) {
+    if (!isColorComplete(idx, c)) {
+      selectedColorIdx = c;
+      break;
+    }
+  }
+
+  resizeBoard();
+  renderPalette();
+  renderBoard();
+}
+
+function resizeBoard() {
+  if (activePuzzleIdx === null) return;
+  const stage = document.getElementById('canvas-stage');
+  const maxDim = Math.min(stage.clientWidth - 24, stage.clientHeight - 24, 540);
+  const size = puzzleData.size;
+  cellPx = Math.max(10, Math.floor(maxDim / size));
+  const dpr = window.devicePixelRatio || 1;
+  const totalPx = cellPx * size;
+
+  canvas.style.width = `${totalPx}px`;
+  canvas.style.height = `${totalPx}px`;
+  canvas.width = totalPx * dpr;
+  canvas.height = totalPx * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function isColorComplete(idx, colorNum) {
+  const p = puzzleData.puzzles[idx];
+  const prog = saveState.progress[idx] || [];
+  for (let i = 0; i < p.g.length; i++) {
+    if (p.g[i] === colorNum && !prog[i]) return false;
+  }
+  return true;
+}
+
+function checkPuzzleComplete(idx) {
+  const p = puzzleData.puzzles[idx];
+  const prog = saveState.progress[idx];
+  for (let i = 0; i < p.g.length; i++) {
+    if (p.g[i] !== 0 && !prog[i]) return false;
+  }
+  if (!saveState.completed[idx]) {
+    saveState.completed[idx] = true;
+    persist();
+    showToast(`Completed "${p.t}"! ✨`);
+    audio.sfxPop(660);
+  }
+  return true;
+}
+
+function renderPalette() {
+  const bar = document.getElementById('palette-bar');
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  bar.innerHTML = '';
+
+  p.p.forEach((hex, i) => {
+    const num = i + 1;
+    const done = isColorComplete(activePuzzleIdx, num);
+    const btn = document.createElement('div');
+    btn.className = `swatch ${selectedColorIdx === num ? 'selected' : ''} ${done ? 'completed' : ''}`;
+    btn.style.background = hex;
+    btn.style.color = contrastText(hex);
+    btn.innerHTML = `<span>${num}</span>${done ? '<small>✓</small>' : ''}`;
+    btn.onclick = () => {
+      selectedColorIdx = num;
+      renderPalette();
+      renderBoard();
+    };
+    bar.appendChild(btn);
+  });
+}
+
+function renderBoard() {
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  const prog = saveState.progress[activePuzzleIdx];
+  const size = puzzleData.size;
+  const isDone = !!saveState.completed[activePuzzleIdx];
+
+  ctx.clearRect(0, 0, size * cellPx, size * cellPx);
+  ctx.font = `700 ${Math.floor(cellPx * 0.52)}px -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (let i = 0; i < p.g.length; i++) {
+    const val = p.g[i];
+    const x = (i % size) * cellPx;
+    const y = Math.floor(i / size) * cellPx;
+
+    if (val === 0) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(x, y, cellPx, cellPx);
+      continue;
+    }
+
+    if (prog[i] || isDone) {
+      ctx.fillStyle = p.p[val - 1];
+      ctx.fillRect(x, y, cellPx + 0.4, cellPx + 0.4);
+    } else {
+      // Highlight cells matching currently selected number
+      ctx.fillStyle = (val === selectedColorIdx) ? '#dbeafe' : '#ffffff';
+      ctx.fillRect(x, y, cellPx, cellPx);
+
+      ctx.fillStyle = (val === selectedColorIdx) ? '#1e3a8a' : '#64748b';
+      ctx.fillText(String(val), x + cellPx / 2, y + cellPx / 2 + 0.5);
+    }
+
+    if (!isDone) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 0.6;
+      ctx.strokeRect(x, y, cellPx, cellPx);
+    }
+  }
+}
+
+function paintAtEvent(e) {
+  if (activePuzzleIdx === null) return;
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+  const col = Math.floor((clientX - rect.left) / cellPx);
+  const row = Math.floor((clientY - rect.top) / cellPx);
+  const size = puzzleData.size;
+
+  if (col < 0 || col >= size || row < 0 || row >= size) return;
+  const cellIdx = row * size + col;
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  const prog = saveState.progress[activePuzzleIdx];
+
+  if (p.g[cellIdx] === selectedColorIdx && !prog[cellIdx]) {
+    prog[cellIdx] = 1;
+    audio.sfxPop(440 + selectedColorIdx * 28);
+
+    // Auto-advance color if finished
+    if (isColorComplete(activePuzzleIdx, selectedColorIdx)) {
+      for (let c = 1; c <= p.p.length; c++) {
+        if (!isColorComplete(activePuzzleIdx, c)) {
+          selectedColorIdx = c;
+          break;
+        }
+      }
+      renderPalette();
+    }
+
+    checkPuzzleComplete(activePuzzleIdx);
+    persist();
+    renderBoard();
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  isPainting = true;
+  paintAtEvent(e);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (isPainting) paintAtEvent(e);
+});
+window.addEventListener('pointerup', () => { isPainting = false; });
+
+document.getElementById('hint-btn').onclick = () => {
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  const prog = saveState.progress[activePuzzleIdx];
+  const target = p.g.findIndex((val, i) => val === selectedColorIdx && !prog[i]);
+  if (target !== -1) {
+    prog[target] = 1;
+    audio.sfxPop(580);
+    if (isColorComplete(activePuzzleIdx, selectedColorIdx)) {
+      for (let c = 1; c <= p.p.length; c++) {
+        if (!isColorComplete(activePuzzleIdx, c)) {
+          selectedColorIdx = c;
+          break;
+        }
+      }
+      renderPalette();
+    }
+    checkPuzzleComplete(activePuzzleIdx);
+    persist();
+    renderBoard();
+  }
+};
+
+document.getElementById('reset-btn').onclick = () => {
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  saveState.progress[activePuzzleIdx] = new Array(p.g.length).fill(0);
+  delete saveState.completed[activePuzzleIdx];
+  selectedColorIdx = 1;
+  persist();
+  renderPalette();
+  renderBoard();
+};
+
+document.getElementById('back-btn').onclick = () => {
+  activePuzzleIdx = null;
+  document.getElementById('play-view').style.display = 'none';
+  document.getElementById('gallery-view').style.display = 'flex';
+  document.getElementById('back-btn').style.display = 'none';
+  document.getElementById('header-title').textContent = 'Pixel Calm';
+  renderGallery();
+};
+
+document.getElementById('music-btn').onclick = (e) => {
+  const on = audio.toggle();
+  e.currentTarget.textContent = on ? '🎵 Lo-Fi: On' : '🎵 Lo-Fi: Off';
+  e.currentTarget.classList.toggle('active', on);
+};
+
+window.addEventListener('resize', () => {
+  if (activePuzzleIdx !== null) {
+    resizeBoard();
+    renderBoard();
+  }
+});
+
+/* =========================================================
+   5. BOOTSTRAP & OFFLINE SERVICE WORKER
+   ========================================================= */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+fetch('./puzzles.json')
+  .then(res => res.json())
+  .then(data => {
+    puzzleData = data;
+    updateGlobalProgress();
+    renderCategories();
+    renderGallery();
+  })
+  .catch(() => {
+    document.getElementById('puzzle-grid').innerHTML =
+      '<p style="color:#9ca3af;padding:20px;">Could not load puzzles.json.</p>';
+  });
+</script>
+</body>
+</html>
