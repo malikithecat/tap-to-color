@@ -234,6 +234,13 @@
       font-size: 0.82rem;
       color: var(--muted);
       flex-shrink: 0;
+      gap: 8px;
+    }
+
+    #puzzle-meta {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .canvas-stage {
@@ -241,10 +248,11 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px;
+      padding: 10px;
       position: relative;
       overflow: hidden;
       touch-action: none;
+      background: radial-gradient(circle at center, #181c24 0%, #13151a 100%);
     }
 
     #game-canvas {
@@ -252,12 +260,55 @@
       border-radius: 12px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
       touch-action: none;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    #zoom-reset-btn {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(28, 32, 41, 0.88);
+      backdrop-filter: blur(6px);
+      font-size: 0.76rem;
+      padding: 6px 10px;
+      border-radius: 999px;
+      display: none;
+      z-index: 10;
+    }
+
+    /* Action Strip Above Palette */
+    .action-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #fill-number-btn {
+      width: 100%;
+      max-width: 340px;
+      background: var(--accent);
+      color: #111827;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      box-shadow: 0 4px 14px rgba(110, 231, 183, 0.22);
+    }
+
+    #fill-number-btn:disabled {
+      opacity: 0.4;
+      box-shadow: none;
     }
 
     .palette-wrap {
       background: var(--surface);
-      border-top: 1px solid var(--border);
-      padding: 12px 12px 16px;
+      padding: 8px 12px 16px;
       flex-shrink: 0;
     }
 
@@ -265,6 +316,7 @@
       display: flex;
       gap: 10px;
       overflow-x: auto;
+      padding-top: 4px;
       padding-bottom: 4px;
       scrollbar-width: none;
     }
@@ -350,14 +402,21 @@
   <section id="play-view">
     <div class="play-toolbar">
       <span id="puzzle-meta">Category</span>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:8px; flex-shrink:0;">
         <button id="hint-btn">✨ Hint</button>
         <button id="reset-btn">↺ Reset</button>
       </div>
     </div>
+
     <div class="canvas-stage" id="canvas-stage">
+      <button id="zoom-reset-btn">🔍 1.0x (Reset)</button>
       <canvas id="game-canvas"></canvas>
     </div>
+
+    <div class="action-strip">
+      <button id="fill-number-btn">🪣 Fill Number</button>
+    </div>
+
     <div class="palette-wrap">
       <div class="palette-scroll" id="palette-bar"></div>
     </div>
@@ -378,11 +437,10 @@ class LofiEngine {
     this.timer = null;
     this.step = 0;
     this.bpm = 72;
-    this.stepTime = 60 / this.bpm / 2; // 8th notes
+    this.stepTime = 60 / this.bpm / 2;
     this.nextNoteTime = 0;
     this.noiseNode = null;
 
-    // Warm jazz-lofi 4-bar chord progression (Fmaj7 -> Em7 -> Dm7 -> Cmaj9)
     this.chords = [
       [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj9
       [164.81, 196.00, 246.94, 293.66, 392.00], // Em7
@@ -404,7 +462,6 @@ class LofiEngine {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.28;
 
-    // Warm low-pass filter on master bus for dusty tape feel
     const lpf = this.ctx.createBiquadFilter();
     lpf.type = 'lowpass';
     lpf.frequency.value = 2400;
@@ -448,7 +505,6 @@ class LofiEngine {
 
       osc.type = 'triangle';
       sub.type = 'sine';
-      // Subtle detune for analog tape warmth
       const detune = (idx % 2 === 0 ? 1 : -1) * 3.5;
       osc.frequency.setValueAtTime(f, time);
       osc.detune.setValueAtTime(detune, time);
@@ -547,11 +603,10 @@ class LofiEngine {
 
   scheduler() {
     while (this.nextNoteTime < this.ctx.currentTime + 0.25) {
-      const barStep = this.step % 32; // 4 bars of 8 eighth-notes
+      const barStep = this.step % 32;
       const chordIdx = Math.floor(barStep / 8);
       const stepInBar = barStep % 8;
 
-      // Slight human swing on off-beat 8th notes
       const swing = (stepInBar % 2 === 1) ? 0.024 : 0;
       const t = this.nextNoteTime + swing;
 
@@ -621,7 +676,11 @@ let saveState = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"progress":{},
 let selectedCategory = 'All';
 let activePuzzleIdx = null;
 let selectedColorIdx = 1;
-let isPainting = false;
+
+// Viewport Zoom & Pan State
+let viewScale = 1;
+let viewPanX = 0;
+let viewPanY = 0;
 
 function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(saveState));
@@ -649,7 +708,8 @@ function drawThumbnail(canvas, puzzle, idx) {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const filled = saveState.progress[idx] || [];
+  let filled = saveState.progress[idx] || [];
+  if (filled.length !== puzzle.g.length) filled = [];
   const isDone = !!saveState.completed[idx];
 
   ctx.clearRect(0, 0, size, size);
@@ -719,11 +779,14 @@ function renderGallery() {
 }
 
 /* =========================================================
-   4. GAMEPLAY CANVAS & INTERACTION
+   4. GAMEPLAY CANVAS, ZOOM/PAN & FILL NUMBER
    ========================================================= */
+const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
-let cellPx = 16;
+const zoomResetBtn = document.getElementById('zoom-reset-btn');
+const fillNumberBtn = document.getElementById('fill-number-btn');
+let cellPx = 10;
 
 function contrastText(hex) {
   const c = hex.replace('#', '');
@@ -733,11 +796,38 @@ function contrastText(hex) {
   return (r * 299 + g * 587 + b * 114) / 1000 > 145 ? '#111827' : '#ffffff';
 }
 
+function applyTransform() {
+  // Clamp pan so board stays reachable
+  const maxPan = (canvas.clientWidth * viewScale) * 0.45;
+  viewPanX = Math.max(-maxPan, Math.min(maxPan, viewPanX));
+  viewPanY = Math.max(-maxPan, Math.min(maxPan, viewPanY));
+
+  canvas.style.transform = `translate(${viewPanX}px, ${viewPanY}px) scale(${viewScale})`;
+
+  if (viewScale > 1.03 || Math.abs(viewPanX) > 4 || Math.abs(viewPanY) > 4) {
+    zoomResetBtn.style.display = 'inline-flex';
+    zoomResetBtn.textContent = `🔍 ${viewScale.toFixed(1)}x (Reset)`;
+  } else {
+    zoomResetBtn.style.display = 'none';
+  }
+}
+
+function resetViewTransform() {
+  viewScale = 1;
+  viewPanX = 0;
+  viewPanY = 0;
+  applyTransform();
+  if (activePuzzleIdx !== null) renderBoard();
+}
+
+zoomResetBtn.onclick = resetViewTransform;
+
 function openPuzzle(idx) {
   activePuzzleIdx = idx;
   const p = puzzleData.puzzles[idx];
-  if (!saveState.progress[idx]) {
+  if (!saveState.progress[idx] || saveState.progress[idx].length !== p.g.length) {
     saveState.progress[idx] = new Array(p.g.length).fill(0);
+    delete saveState.completed[idx];
   }
 
   document.getElementById('gallery-view').style.display = 'none';
@@ -746,7 +836,6 @@ function openPuzzle(idx) {
   document.getElementById('header-title').textContent = p.t;
   document.getElementById('puzzle-meta').textContent = `${p.c} • ${p.s}`;
 
-  // Pick first incomplete color
   selectedColorIdx = 1;
   for (let c = 1; c <= p.p.length; c++) {
     if (!isColorComplete(idx, c)) {
@@ -755,6 +844,7 @@ function openPuzzle(idx) {
     }
   }
 
+  resetViewTransform();
   resizeBoard();
   renderPalette();
   renderBoard();
@@ -762,11 +852,10 @@ function openPuzzle(idx) {
 
 function resizeBoard() {
   if (activePuzzleIdx === null) return;
-  const stage = document.getElementById('canvas-stage');
-  const maxDim = Math.min(stage.clientWidth - 24, stage.clientHeight - 24, 540);
+  const maxDim = Math.min(stage.clientWidth - 20, stage.clientHeight - 20, 560);
   const size = puzzleData.size;
-  cellPx = Math.max(10, Math.floor(maxDim / size));
-  const dpr = window.devicePixelRatio || 1;
+  cellPx = Math.max(7, Math.floor(maxDim / size));
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const totalPx = cellPx * size;
 
   canvas.style.width = `${totalPx}px`;
@@ -785,6 +874,18 @@ function isColorComplete(idx, colorNum) {
   return true;
 }
 
+function advanceColorIfNeeded() {
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  if (isColorComplete(activePuzzleIdx, selectedColorIdx)) {
+    for (let c = 1; c <= p.p.length; c++) {
+      if (!isColorComplete(activePuzzleIdx, c)) {
+        selectedColorIdx = c;
+        break;
+      }
+    }
+  }
+}
+
 function checkPuzzleComplete(idx) {
   const p = puzzleData.puzzles[idx];
   const prog = saveState.progress[idx];
@@ -798,6 +899,21 @@ function checkPuzzleComplete(idx) {
     audio.sfxPop(660);
   }
   return true;
+}
+
+function updateFillButton() {
+  if (activePuzzleIdx === null) return;
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  const isDone = !!saveState.completed[activePuzzleIdx];
+  const colorDone = isColorComplete(activePuzzleIdx, selectedColorIdx);
+
+  fillNumberBtn.disabled = isDone || colorDone;
+  if (isDone) {
+    fillNumberBtn.textContent = '✨ All Numbers Filled!';
+  } else {
+    const hex = p.p[selectedColorIdx - 1];
+    fillNumberBtn.innerHTML = `🪣 Fill Number <span style="display:inline-block;padding:1px 8px;border-radius:999px;background:${hex};color:${contrastText(hex)};margin-left:4px;border:1px solid rgba(0,0,0,0.25);">${selectedColorIdx}</span>`;
+  }
 }
 
 function renderPalette() {
@@ -820,6 +936,8 @@ function renderPalette() {
     };
     bar.appendChild(btn);
   });
+
+  updateFillButton();
 }
 
 function renderBoard() {
@@ -828,10 +946,16 @@ function renderBoard() {
   const size = puzzleData.size;
   const isDone = !!saveState.completed[activePuzzleIdx];
 
+  // Effective on-screen pixel size of each square
+  const effectiveCellPx = cellPx * viewScale;
+  const showNumbers = effectiveCellPx >= 11.5;
+
   ctx.clearRect(0, 0, size * cellPx, size * cellPx);
-  ctx.font = `700 ${Math.floor(cellPx * 0.52)}px -apple-system, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  if (showNumbers) {
+    ctx.font = `700 ${Math.max(6, Math.floor(cellPx * 0.56))}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  }
 
   for (let i = 0; i < p.g.length; i++) {
     const val = p.g[i];
@@ -846,35 +970,58 @@ function renderBoard() {
 
     if (prog[i] || isDone) {
       ctx.fillStyle = p.p[val - 1];
-      ctx.fillRect(x, y, cellPx + 0.4, cellPx + 0.4);
+      ctx.fillRect(x, y, cellPx + 0.35, cellPx + 0.35);
     } else {
-      // Highlight cells matching currently selected number
-      ctx.fillStyle = (val === selectedColorIdx) ? '#dbeafe' : '#ffffff';
+      ctx.fillStyle = (val === selectedColorIdx) ? '#bfdbfe' : '#ffffff';
       ctx.fillRect(x, y, cellPx, cellPx);
 
-      ctx.fillStyle = (val === selectedColorIdx) ? '#1e3a8a' : '#64748b';
-      ctx.fillText(String(val), x + cellPx / 2, y + cellPx / 2 + 0.5);
+      if (showNumbers) {
+        ctx.fillStyle = (val === selectedColorIdx) ? '#1e3a8a' : '#64748b';
+        ctx.fillText(String(val), x + cellPx / 2, y + cellPx / 2 + 0.4);
+      }
     }
 
     if (!isDone) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 0.5;
       ctx.strokeRect(x, y, cellPx, cellPx);
     }
   }
 }
 
-function paintAtEvent(e) {
+/* =========================================================
+   5. MULTI-TOUCH PINCH/PAN & SINGLE-FINGER PAINTING
+   ========================================================= */
+const activePointers = new Map();
+let isPainting = false;
+let isGesturing = false;
+let lastPinchDist = 0;
+let lastMidX = 0;
+let lastMidY = 0;
+
+function getPointerMetrics() {
+  const pts = Array.from(activePointers.values());
+  const dx = pts[1].x - pts[0].x;
+  const dy = pts[1].y - pts[0].y;
+  return {
+    dist: Math.hypot(dx, dy),
+    midX: (pts[0].x + pts[1].x) / 2,
+    midY: (pts[0].y + pts[1].y) / 2
+  };
+}
+
+function paintAtClientCoords(clientX, clientY) {
   if (activePuzzleIdx === null) return;
+  // getBoundingClientRect automatically accounts for CSS scale & translate!
   const rect = canvas.getBoundingClientRect();
-  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-  const col = Math.floor((clientX - rect.left) / cellPx);
-  const row = Math.floor((clientY - rect.top) / cellPx);
   const size = puzzleData.size;
+  const relX = (clientX - rect.left) / rect.width;
+  const relY = (clientY - rect.top) / rect.height;
 
+  const col = Math.floor(relX * size);
+  const row = Math.floor(relY * size);
   if (col < 0 || col >= size || row < 0 || row >= size) return;
+
   const cellIdx = row * size + col;
   const p = puzzleData.puzzles[activePuzzleIdx];
   const prog = saveState.progress[activePuzzleIdx];
@@ -883,31 +1030,113 @@ function paintAtEvent(e) {
     prog[cellIdx] = 1;
     audio.sfxPop(440 + selectedColorIdx * 28);
 
-    // Auto-advance color if finished
-    if (isColorComplete(activePuzzleIdx, selectedColorIdx)) {
-      for (let c = 1; c <= p.p.length; c++) {
-        if (!isColorComplete(activePuzzleIdx, c)) {
-          selectedColorIdx = c;
-          break;
-        }
-      }
-      renderPalette();
-    }
-
+    advanceColorIfNeeded();
     checkPuzzleComplete(activePuzzleIdx);
     persist();
+    renderPalette();
     renderBoard();
   }
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  isPainting = true;
-  paintAtEvent(e);
+stage.addEventListener('pointerdown', (e) => {
+  stage.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 1) {
+    isPainting = true;
+    isGesturing = false;
+    paintAtClientCoords(e.clientX, e.clientY);
+  } else if (activePointers.size === 2) {
+    // Switch seamlessly to 2-finger pinch/pan
+    isPainting = false;
+    isGesturing = true;
+    const m = getPointerMetrics();
+    lastPinchDist = m.dist;
+    lastMidX = m.midX;
+    lastMidY = m.midY;
+  }
 });
-canvas.addEventListener('pointermove', (e) => {
-  if (isPainting) paintAtEvent(e);
+
+stage.addEventListener('pointermove', (e) => {
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 2) {
+    const m = getPointerMetrics();
+    if (lastPinchDist > 0) {
+      const prevScale = viewScale;
+      const zoomFactor = m.dist / lastPinchDist;
+      viewScale = Math.max(1, Math.min(4.5, viewScale * zoomFactor));
+
+      // Two-finger pan delta
+      viewPanX += (m.midX - lastMidX);
+      viewPanY += (m.midY - lastMidY);
+
+      applyTransform();
+      // Re-render board if number visibility threshold crossed
+      if ((prevScale * cellPx < 11.5) !== (viewScale * cellPx < 11.5)) {
+        renderBoard();
+      }
+    }
+    lastPinchDist = m.dist;
+    lastMidX = m.midX;
+    lastMidY = m.midY;
+  } else if (activePointers.size === 1 && isPainting && !isGesturing) {
+    paintAtClientCoords(e.clientX, e.clientY);
+  }
 });
-window.addEventListener('pointerup', () => { isPainting = false; });
+
+function handlePointerUp(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) {
+    lastPinchDist = 0;
+  }
+  if (activePointers.size === 0) {
+    isPainting = false;
+    isGesturing = false;
+  }
+}
+
+stage.addEventListener('pointerup', handlePointerUp);
+stage.addEventListener('pointercancel', handlePointerUp);
+
+// Desktop trackpad / mouse-wheel zoom support
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const prevScale = viewScale;
+  const delta = e.deltaY < 0 ? 1.15 : 0.87;
+  viewScale = Math.max(1, Math.min(4.5, viewScale * delta));
+  applyTransform();
+  if ((prevScale * cellPx < 11.5) !== (viewScale * cellPx < 11.5)) {
+    renderBoard();
+  }
+}, { passive: false });
+
+/* =========================================================
+   6. TOOLBAR & FILL NUMBER BUTTON ACTIONS
+   ========================================================= */
+fillNumberBtn.onclick = () => {
+  if (activePuzzleIdx === null) return;
+  const p = puzzleData.puzzles[activePuzzleIdx];
+  const prog = saveState.progress[activePuzzleIdx];
+  let filledAny = false;
+
+  for (let i = 0; i < p.g.length; i++) {
+    if (p.g[i] === selectedColorIdx && !prog[i]) {
+      prog[i] = 1;
+      filledAny = true;
+    }
+  }
+
+  if (filledAny) {
+    audio.sfxPop(540 + selectedColorIdx * 24);
+    advanceColorIfNeeded();
+    checkPuzzleComplete(activePuzzleIdx);
+    persist();
+    renderPalette();
+    renderBoard();
+  }
+};
 
 document.getElementById('hint-btn').onclick = () => {
   const p = puzzleData.puzzles[activePuzzleIdx];
@@ -916,17 +1145,10 @@ document.getElementById('hint-btn').onclick = () => {
   if (target !== -1) {
     prog[target] = 1;
     audio.sfxPop(580);
-    if (isColorComplete(activePuzzleIdx, selectedColorIdx)) {
-      for (let c = 1; c <= p.p.length; c++) {
-        if (!isColorComplete(activePuzzleIdx, c)) {
-          selectedColorIdx = c;
-          break;
-        }
-      }
-      renderPalette();
-    }
+    advanceColorIfNeeded();
     checkPuzzleComplete(activePuzzleIdx);
     persist();
+    renderPalette();
     renderBoard();
   }
 };
@@ -959,12 +1181,13 @@ document.getElementById('music-btn').onclick = (e) => {
 window.addEventListener('resize', () => {
   if (activePuzzleIdx !== null) {
     resizeBoard();
+    applyTransform();
     renderBoard();
   }
 });
 
 /* =========================================================
-   5. BOOTSTRAP & OFFLINE SERVICE WORKER
+   7. BOOTSTRAP & OFFLINE SERVICE WORKER
    ========================================================= */
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
