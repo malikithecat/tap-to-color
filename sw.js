@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixel-calm-v1';
+const CACHE_NAME = 'pixel-calm-v2';
 const ASSETS = [
   './',
   './index.html',
